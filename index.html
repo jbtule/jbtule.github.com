@@ -256,12 +256,35 @@
   }
   #panel .links a:hover { background: var(--ink); color: var(--bg); }
   #panel .hint { color: var(--ink-2); font-size: 12px; margin-top: 10px; }
+  #panel-toggle {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid transparent;
+    background: none;
+    color: var(--ink-2);
+    font: 500 16px/1 "IBM Plex Mono", monospace;
+    cursor: pointer;
+  }
+  #panel-toggle:hover, #panel-toggle:focus-visible { border-color: var(--ink); color: var(--ink); }
+  #panel-body { padding-right: 18px; }
+  /* mini mode: just the tile, family and name */
+  #panel.mini { padding: 10px 12px; width: min(300px, calc(100% - 32px)); }
+  #panel.mini p, #panel.mini .meta, #panel.mini .links, #panel.mini .hint { display: none; }
+  #panel.mini .tile { width: 40px; height: 40px; font-size: 16px; margin: 0 10px 0 0; }
+  #panel.mini .tile .n, #panel.mini .tile .m { display: none; }
+  #panel.mini h2 { font-size: 16px; margin: 0; }
+  #panel.mini #panel-body { display: flow-root; }
 
   @media (max-width: 640px) {
     #stage { height: auto; min-height: 0; }
     svg#graph { height: 86vh; height: 86svh; min-height: 560px; }
-    #panel { position: static; width: auto; margin: 0 16px 16px; padding: 12px 14px 14px; }
+    #panel { position: relative; left: auto; bottom: auto; width: auto; margin: 0 16px 16px; padding: 12px 14px 14px; }
     #panel .tile { width: 52px; height: 52px; font-size: 20px; }
+    #panel.mini { width: auto; }
     header { padding: 16px; }
   }
 
@@ -356,7 +379,10 @@
     </nav>
   </header>
   <svg id="graph" role="img" aria-label="A molecule-like diagram: a central atom bonded to project families, each bonded to its projects."></svg>
-  <aside id="panel" aria-live="polite"></aside>
+  <aside id="panel">
+    <button id="panel-toggle" type="button" aria-controls="panel-body"></button>
+    <div id="panel-body" aria-live="polite"></div>
+  </aside>
 </section>
 
 <section id="index">
@@ -478,6 +504,10 @@
     { sym: "Lg", name: "Legibyl", fam: "utils", lang: "F#",
       desc: "PDF/UA and WCAG 2.2 accessibility checker and fixer, with a GUI and a CLI, powered by veraPDF.",
       repo: "https://github.com/ekonbenefits/Legibyl" },
+    { sym: "Ds", name: "Character Dossier", fam: "utils", lang: "JavaScript",
+      desc: "A spec-driven character sheet engine for tabletop RPGs: a TOML spec describes a game's rules, and the engine turns it into an interactive sheet with derived values and dice pools. Starts with Edge of the Empire; characters stay in your browser and export as JSON.",
+      repo: "https://github.com/jbtule/character-dossier",
+      live: "https://tools.tuley.name/character-dossier/" },
     { sym: "Lm", name: "fix-lindbergh-school-menus", fam: "school", lang: "JavaScript",
       desc: "An unofficial, mobile-friendly menu viewer for the Lindbergh School District.",
       repo: "https://github.com/jbtule/fix-lindbergh-school-menus",
@@ -507,6 +537,7 @@
     ["ImpromptuInterface", "Dynamitey", "its dynamic invocation core became a library of its own"],
     ["Dynamitey", "FSharp.Interop.Dynamic", "brings Dynamitey's DLR calls to F#"],
     ["FSharp.Interop.Dynamic", "FSharp.Interop.Dlr", "a rewrite of sorts: compiles each dlr { } block into DLR call sites once"],
+    ["sound-box-crosswords", "Sumgeon", "took its game-style practice and recorded Kokoro voice from spelling to math"],
   ];
 
   // Dependency bonds: [user, dependency, why]
@@ -705,8 +736,10 @@
           const lx = Math.abs(dx);
           const needX = ((a.lw || 2 * a.r) + (b.lw || 2 * b.r)) / 2 + 6;
           if (ly < 18 && lx < needX) {
-            const ox = (needX - lx) * .08 * (dx >= 0 ? 1 : -1);
-            const oy = (18 - ly) * .08 * (dy >= 0 ? 1 : -1);
+            // fade in with the overlap on both axes; an on/off push makes neighbours chatter
+            const wx = (needX - lx) / needX, wy = (18 - ly) / 18;
+            const ox = (needX - lx) * .08 * wy * (dx >= 0 ? 1 : -1);
+            const oy = (18 - ly) * .08 * wx * (dy >= 0 ? 1 : -1);
             a.vx -= ox; b.vx += ox; a.vy -= oy; b.vy += oy;
           }
         }
@@ -819,6 +852,21 @@
   // Interaction
   // ------------------------------------------------------------------
   const panel = document.getElementById("panel");
+  const panelBody = document.getElementById("panel-body");
+  const panelToggle = document.getElementById("panel-toggle");
+  // Mini mode shrinks the panel to one line so it covers less of the molecule.
+  function setMini(on) {
+    panel.classList.toggle("mini", on);
+    panelToggle.textContent = on ? "+" : "\u2212";
+    panelToggle.setAttribute("aria-expanded", String(!on));
+    panelToggle.setAttribute("aria-label", on ? "Show details" : "Hide details");
+    panelToggle.title = on ? "Show details" : "Hide details";
+    try { localStorage.setItem("panelMini", on ? "1" : ""); } catch {}
+  }
+  let storedMini = false;
+  try { storedMini = localStorage.getItem("panelMini") === "1"; } catch {}
+  setMini(storedMini);
+  panelToggle.addEventListener("click", () => setMini(!panel.classList.contains("mini")));
   let selected = null;
 
   function svgPoint(evt) {
@@ -859,7 +907,7 @@
 
   function showPanel(n) {
     if (!n || n.kind === "hub") {
-      panel.innerHTML = `
+      panelBody.innerHTML = `
         <div class="fam">A molecular map</div>
         <h2>Things I've built</h2>
         <p>The centre atom is me. Each atom bonded to it is a family of projects, and each outer atom is one project. Dashed bonds show one project building on another; dash-dot bonds show a spin-off. Dotted bonds join projects in different families that share a language. Faded atoms with broken shells are historical projects that no longer run.</p>
@@ -870,7 +918,7 @@
     if (n.kind === "family") {
       const f = n.data;
       const kids = projNodes.filter(p => p.fam === f.id);
-      panel.innerHTML = `
+      panelBody.innerHTML = `
         <div class="tile" style="border-color:${colorOf(f.id)};color:${colorOf(f.id)}">${kids.length}</div>
         <div class="fam">Family</div>
         <h2>${esc(f.name)}</h2>
@@ -880,7 +928,7 @@
     }
     const p = n.data;
     const c = colorOf(p.fam);
-    panel.innerHTML = `
+    panelBody.innerHTML = `
       <div class="tile" style="border-color:${c};color:${c}">
         <span class="n" style="color:var(--ink-2)">${p.n}</span>${esc(p.sym)}
         ${p.stars ? `<span class="m">★${p.stars}</span>` : ""}
